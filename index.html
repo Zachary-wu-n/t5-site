@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HTML5 Geolocation Demo</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Arial', sans-serif;
+        }
+        body {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background-color: #f5f5f5;
+            padding: 20px;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            max-width: 500px;
+            width: 100%;
+        }
+        h1 {
+            color: #2c3e50;
+            text-align: center;
+            margin-bottom: 25px;
+            font-size: 24px;
+        }
+        .location-info {
+            margin: 20px 0;
+            line-height: 1.8;
+            color: #34495e;
+        }
+        .info-item {
+            margin: 10px 0;
+        }
+        .info-label {
+            font-weight: bold;
+            color: #2980b9;
+        }
+        .status {
+            text-align: center;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 15px 0;
+            font-size: 16px;
+        }
+        .status.loading {
+            background-color: #e3f2fd;
+            color: #1976d2;
+        }
+        .status.error {
+            background-color: #ffebee;
+            color: #d32f2f;
+        }
+        button {
+            width: 100%;
+            padding: 12px;
+            background-color: #2980b9;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+            margin-top: 10px;
+        }
+        button:hover {
+            background-color: #1a5f8b;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📍 My Current Location</h1>
+        <div class="status loading" id="status">Requesting location permission...</div>
+        
+        <div class="location-info" id="locationInfo" style="display: none;">
+            <div class="info-item">
+                <span class="info-label">Coordinates: </span>
+                <span id="coords"></span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Address: </span>
+                <span id="address">Retrieving...</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Accuracy: </span>
+                <span id="accuracy"></span>
+            </div>
+        </div>
+        
+        <button id="refreshBtn" style="display: none;">Refresh Location</button>
+    </div>
+
+    <script>
+        // Get DOM elements
+        const statusEl = document.getElementById('status');
+        const locationInfoEl = document.getElementById('locationInfo');
+        const coordsEl = document.getElementById('coords');
+        const addressEl = document.getElementById('address');
+        const accuracyEl = document.getElementById('accuracy');
+        const refreshBtn = document.getElementById('refreshBtn');
+
+        // Reverse geocoding: Convert coordinates to a specific address (using Amap API, replace with your own Key)
+        function getAddressByCoords(lat, lng) {
+            // Amap reverse geocoding API (Apply for free Key: https://lbs.amap.com/)
+            const apiKey = 'Replace with your Amap API Key';
+            const url = `https://restapi.amap.com/v3/geocode/regeo?location=${lng},${lat}&key=${apiKey}&radius=1000&extensions=all`;
+
+            fetch(url)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === '1' && data.regeocode) {
+                        addressEl.textContent = data.regeocode.formatted_address;
+                    } else {
+                        addressEl.textContent = 'Unable to retrieve address';
+                    }
+                })
+                .catch(() => {
+                    addressEl.textContent = 'Failed to retrieve address';
+                });
+        }
+
+        // Core function to get current location
+        function getCurrentLocation() {
+            // 1. Check if browser supports geolocation
+            if (!navigator.geolocation) {
+                statusEl.textContent = '❌ Your browser does not support geolocation';
+                statusEl.className = 'status error';
+                return;
+            }
+
+            // 2. Show loading status
+            statusEl.textContent = '🔍 Retrieving location...';
+            statusEl.className = 'status loading';
+            locationInfoEl.style.display = 'none';
+            refreshBtn.style.display = 'none';
+
+            // 3. Call API to get location
+            navigator.geolocation.getCurrentPosition(
+                // Success callback: Get location information
+                (position) => {
+                    const lat = position.coords.latitude; // Latitude
+                    const lng = position.coords.longitude; // Longitude
+                    const accuracy = position.coords.accuracy; // Accuracy (meters)
+
+                    // Update page display
+                    statusEl.textContent = '✅ Location retrieved successfully';
+                    statusEl.className = 'status loading'; // Reuse success style
+                    locationInfoEl.style.display = 'block';
+                    coordsEl.textContent = `Latitude: ${lat.toFixed(6)}, Longitude: ${lng.toFixed(6)}`;
+                    accuracyEl.textContent = `${accuracy} meters`;
+                    refreshBtn.style.display = 'block';
+
+                    // Call reverse geocoding to get address
+                    getAddressByCoords(lat, lng);
+                },
+                // Error callback: Handle location retrieval failure
+                (error) => {
+                    const errorMsgMap = {
+                        1: '❌ You denied location permission; cannot retrieve location',
+                        2: '❌ Location information is unavailable',
+                        3: '❌ Location request timed out',
+                        0: '❌ Unknown error; failed to retrieve location'
+                    };
+                    statusEl.textContent = errorMsgMap[error.code] || errorMsgMap[0];
+                    statusEl.className = 'status error';
+                    refreshBtn.style.display = 'block';
+                },
+                // Optional parameters: Location configuration
+                {
+                    enableHighAccuracy: true, // High accuracy mode (consumes more power)
+                    timeout: 15000, // Timeout (15 seconds)
+                    maximumAge: 0 // Do not use cached location (0 means get new location each time)
+                }
+            );
+        }
+
+        // Initialize: Get location immediately after page loads
+        window.onload = getCurrentLocation;
+
+        // Refresh button click event
+        refreshBtn.addEventListener('click', getCurrentLocation);
+    </script>
+</body>
+</html>
